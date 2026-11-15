@@ -192,3 +192,31 @@ def test_reply_serialises():
     payload = Reply(text="hi", intent="greeting").to_dict()
     assert payload["text"] == "hi" and payload["intent"] == "greeting"
     assert "tool_calls" in payload
+
+
+
+@pytest.mark.asyncio
+async def test_missing_model_message_names_installed_models(monkeypatch):
+    """Ollama up but the configured model missing must be actionable.
+
+    Without this the user sees a generic offline message and has no idea that
+    one `ollama pull` is all that is missing.
+    """
+    from jarvis.core.ai_engine import ai_engine
+    from jarvis.core.conversation import ConversationEngine
+
+    async def fake_health():
+        return {"provider": "ollama", "online": True, "models": ["qwen2.5:3b"],
+                "model_available": False, "detail": "1 local model(s)"}
+
+    engine = ConversationEngine()
+    monkeypatch.setattr(
+        type(ai_engine), "provider",
+        property(lambda self: type("P", (), {"name": "ollama"})()))
+    monkeypatch.setattr(ai_engine, "health", fake_health)
+
+    reply = await engine._llm_turn("hello there", type("I", (), {"notes": ""})())
+
+    assert reply.intent == "no_model"
+    assert "ollama pull" in reply.text
+    assert "qwen2.5:3b" in reply.text

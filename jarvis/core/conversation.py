@@ -266,6 +266,21 @@ class ConversationEngine:
             return Reply(text=self._offline_message(health), intent="offline",
                          error="no provider", provider="none")
 
+        # Ollama can be running with no models pulled. Say so explicitly and
+        # name what is installed, instead of failing later inside chat().
+        if health.get("online") and health.get("models") is not None \
+                and health.get("model_available") is False:
+            installed = ", ".join(health.get("models") or []) or "none"
+            wanted = config.get().ai.model
+            use = (health.get("models") or [None])[0]
+            hint = (f" Use `ollama pull {wanted}`, or set JARVIS_AI_MODEL={use} "
+                    f"in .env to use {use}, which is already installed."
+                    if use else f" Run: ollama pull {wanted}")
+            return Reply(
+                text=(f"Ollama is running but the model '{wanted}' is not "
+                      f"installed, sir. Installed models: {installed}.{hint}"),
+                intent="no_model", error="model missing", provider=provider.name)
+
         messages = self._build_messages(text)
         tools = self.registry.schemas()
         collected: List[Dict[str, Any]] = []

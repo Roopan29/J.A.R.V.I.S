@@ -345,6 +345,27 @@ without validation.
 **`start_jarvis.bat` says Python was not found**
 Install Python 3.11 or 3.12 from python.org and tick "Add python.exe to PATH".
 
+**Not enough disk space**
+JARVIS itself needs ~3 GB (Python packages plus the Whisper model). Ollama adds
+its own installer and each model you pull: `llama3.2:3b` is ~2 GB, `llama3.1` is
+~4.7 GB. The dashboard warns below 5 GB free because installs fail and Windows
+becomes unstable. Free space first:
+
+```
+cleanmgr /d C:
+```
+
+Tick *Windows Update Cleanup*, *Delivery Optimization Files*, *Temporary files*
+and *Recycle Bin*. Then choose the smallest model that suits your hardware:
+
+| Model | Download | Runs well on |
+|-------|----------|--------------|
+| `llama3.2:1b` | ~1.3 GB | 4 GB VRAM, or CPU |
+| `llama3.2:3b` | ~2 GB | 6 GB VRAM — good default for 8 GB laptops |
+| `llama3.1:8b` (app default) | ~4.7 GB | 8 GB+ VRAM with room to spare |
+
+Point JARVIS at a different model by setting `JARVIS_AI_MODEL` in `.env`.
+
 **Install fails on Python 3.13 / 3.14**
 Core features work there, but some optional packages (older `piper-tts`,
 `pyautogui` builds, `uvloop`) have no wheels. `install.bat` now installs the core
