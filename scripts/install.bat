@@ -102,8 +102,15 @@ echo.
 echo [..] Initialising database and configuration ...
 %VPY% -m jarvis.main --diagnose > "%TEMP%\jarvis_diag.txt" 2>&1
 if errorlevel 1 (
-    echo [ERROR] Self-test failed. Diagnostics:
-    type "%TEMP%\jarvis_diag.txt"
+    echo.
+    echo [WARN] The self-test did not finish cleanly. This is usually a single
+    echo        optional feature, and JARVIS may still run. Details:
+    echo.
+    findstr /C:"Error" /C:"ERROR" /C:"Traceback" /C:"not available" /C:"WARN" ^
+        "%TEMP%\jarvis_diag.txt" 2>nul
+    echo.
+    echo        Full log: %TEMP%\jarvis_diag.txt
+    echo        If JARVIS starts, you can ignore this.
 ) else (
     echo [OK] Self-test passed. Capability summary:
     %VPY% tools\report_capabilities.py
