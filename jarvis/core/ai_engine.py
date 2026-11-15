@@ -105,8 +105,7 @@ class OllamaProvider(BaseProvider):
             return {
                 "provider": self.name, "online": True, "host": self.host,
                 "models": models,
-                "model_available": self.settings.model in models or any(
-                    m.split(":")[0] == self.settings.model.split(":")[0] for m in models),
+                "model_available": self._model_present(self.settings.model, models),
                 "detail": f"{len(models)} local model(s)",
             }
         except Exception as exc:
@@ -116,6 +115,25 @@ class OllamaProvider(BaseProvider):
                 "detail": f"Ollama unreachable at {self.host} ({type(exc).__name__}). "
                           "Start it with `ollama serve`.",
             }
+
+    @staticmethod
+    def _model_present(wanted: str, models: List[str]) -> bool:
+        """Match a configured model against what Ollama reports.
+
+        Accepted forms: exact ("llama3.2:3b"), untagged ("llama3.2") when any
+        tag of it exists, and the implicit ":latest" tag.
+        """
+        wanted = (wanted or "").strip()
+        if not wanted:
+            return False
+        normalized = {m.strip() for m in models}
+        if wanted in normalized:
+            return True
+        if wanted.endswith(":latest") and wanted[:-7] in normalized:
+            return True
+        if ":" not in wanted:
+            return any(m.split(":")[0] == wanted for m in normalized)
+        return False
 
     async def list_models(self) -> List[str]:
         health = await self.health()

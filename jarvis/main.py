@@ -14,6 +14,7 @@ On Windows, ``start_jarvis.bat`` calls this with pythonw so no console appears.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import logging
 import platform
@@ -181,8 +182,37 @@ def voice_test() -> int:
     return 0
 
 
+def _quiet_windows_asyncio_noise() -> None:
+    """Silence a benign ProactorEventLoop teardown assertion on Windows.
+
+    CPython's Windows event loop occasionally logs
+      AssertionError in _loop_writing(...)  [OverlappedPipeTransport]
+    when a socket closes while a write is pending. It is raised inside the
+    loop's own callback, does not affect JARVIS, and only appears at shutdown
+    or after a client disconnects - but it looks like a crash in the console.
+    """
+    if platform.system() != "Windows":
+        return
+    try:
+        loop = asyncio.get_event_loop_policy().get_event_loop()
+        loop.set_exception_handler(_asyncio_exception_handler)
+    except Exception:
+        pass
+
+
+def _asyncio_exception_handler(loop, context) -> None:  # pragma: no cover
+    message = str(context.get("message", ""))
+    exc = context.get("exception")
+    if "ProactorBasePipeTransport" in message or (
+            isinstance(exc, AssertionError) and "_loop_writing" in message):
+        log.debug("Ignored benign asyncio pipe teardown: %s", message)
+        return
+    loop.default_exception_handler(context)
+
+
 def main(argv: list[str] | None = None) -> int:
     _use_utf8_console()
+    _quiet_windows_asyncio_noise()
     parser = argparse.ArgumentParser(description="J.A.R.V.I.S. desktop AI assistant")
     parser.add_argument("--host", default=None)
     parser.add_argument("--port", type=int, default=None)

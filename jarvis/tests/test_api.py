@@ -217,3 +217,38 @@ def test_wake_word_build_model_falls_back_on_keyword_rename():
 
     built = WakeWordDetector._build_model(OnlyNewName, "hey_jarvis")
     assert built.args[0] == ["hey_jarvis"]
+
+
+def test_dotenv_drives_ai_model(monkeypatch, tmp_path):
+    """JARVIS_AI_MODEL in .env must actually change the configured model.
+
+    Regression: _apply_env read os.environ only, so editing .env (which the
+    docs and error messages instruct users to do) had no effect and the
+    hard-coded default model kept being used.
+    """
+    from jarvis import config as config_module
+
+    monkeypatch.setattr(config_module, "_DOTENV", {"JARVIS_AI_MODEL": "llama3.2:3b"})
+    monkeypatch.delenv("JARVIS_AI_MODEL", raising=False)
+    monkeypatch.setattr(config_module, "CONFIG_PATH", tmp_path / "config.json")
+    monkeypatch.setattr(config_module, "_settings", None)
+
+    settings = config_module.load()
+    assert settings.ai.model == "llama3.2:3b"
+
+    monkeypatch.setattr(config_module, "_settings", None)
+
+
+def test_real_environment_beats_dotenv(monkeypatch, tmp_path):
+    """A genuine environment variable wins over the .env file."""
+    from jarvis import config as config_module
+
+    monkeypatch.setattr(config_module, "_DOTENV", {"JARVIS_AI_MODEL": "from-dotenv"})
+    monkeypatch.setenv("JARVIS_AI_MODEL", "from-env")
+    monkeypatch.setattr(config_module, "CONFIG_PATH", tmp_path / "config.json")
+    monkeypatch.setattr(config_module, "_settings", None)
+
+    settings = config_module.load()
+    assert settings.ai.model == "from-env"
+
+    monkeypatch.setattr(config_module, "_settings", None)

@@ -149,7 +149,10 @@ _settings: Optional[AppSettings] = None
 
 
 def _apply_env(settings: AppSettings) -> None:
-    env = os.environ
+    # .env is the file users are told to edit, so it must affect settings.
+    # Reading os.environ alone meant JARVIS_AI_MODEL in .env was silently
+    # ignored and the hard-coded default model kept being used.
+    env: Dict[str, str] = {**_DOTENV, **os.environ}
     if env.get("JARVIS_AI_PROVIDER"):
         settings.ai.provider = env["JARVIS_AI_PROVIDER"]
     if env.get("JARVIS_AI_MODEL"):
