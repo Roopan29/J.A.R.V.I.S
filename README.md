@@ -366,6 +366,18 @@ and *Recycle Bin*. Then choose the smallest model that suits your hardware:
 
 Point JARVIS at a different model by setting `JARVIS_AI_MODEL` in `.env`.
 
+**Keeping data off the C: drive**
+If C: is short on space, point everything at another drive:
+
+- **JARVIS data** (database, logs, cache, downloaded Whisper model): set
+  `JARVIS_HOME=V:\Jarvis` as a user environment variable before starting. All
+  runtime state then lives there.
+- **Ollama models** (the large part): set `OLLAMA_MODELS=V:\ollama\models`.
+  You can also install the binary somewhere else:
+  `OllamaSetup.exe /DIR="V:\Ollama"`.
+- **Python packages** stay inside the project folder (`.venv`), so putting the
+  JARVIS folder on V: moves them too.
+
 **Install fails on Python 3.13 / 3.14**
 Core features work there, but some optional packages (older `piper-tts`,
 `pyautogui` builds, `uvloop`) have no wheels. `install.bat` now installs the core

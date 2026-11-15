@@ -12,6 +12,8 @@ still using it when available for better noise robustness.
 from __future__ import annotations
 
 import logging
+import os
+from pathlib import Path
 import queue
 import threading
 import time
@@ -19,6 +21,8 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 import numpy as np
+
+from .. import config
 
 log = logging.getLogger(__name__)
 
@@ -181,8 +185,15 @@ class SpeechRecognizer:
                 return False
             try:
                 log.info("Loading faster-whisper model '%s'…", self.model_size)
+                # Keep the downloaded model under JARVIS_HOME (or an explicit
+                # WHISPER_DOWNLOAD_ROOT) so it does not silently consume space
+                # on C: when the app is installed elsewhere.
+                download_root = (os.environ.get("WHISPER_DOWNLOAD_ROOT")
+                                 or str(config.CACHE_DIR / "whisper"))
+                Path(download_root).mkdir(parents=True, exist_ok=True)
                 self._model = WhisperModel(self.model_size, device="cpu",
-                                           compute_type=self.compute_type)
+                                           compute_type=self.compute_type,
+                                           download_root=download_root)
                 self.available = True
                 self.detail = f"Whisper '{self.model_size}' loaded."
                 log.info(self.detail)
