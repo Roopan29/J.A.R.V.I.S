@@ -64,11 +64,8 @@ class WakeWordDetector:
                                f"Available: {', '.join(sorted(known))}.")
                 log.warning(self.detail)
                 return
-            try:
-                openwakeword.utils.download_models(model_names=[model_key])
-            except Exception as exc:  # first-run download needs internet
-                log.info("Wake-word model download skipped (%s); will retry on use.", exc)
-            self._model = Model(wakeword_models=[model_key], inference_framework="onnx")
+            self._download_models(openwakeword, model_key)
+            self._model = self._build_model(Model, model_key)
             self.available = True
             self.detail = f"Wake word '{self.phrase}' ready."
             log.info(self.detail)
@@ -109,6 +106,48 @@ class WakeWordDetector:
             log.info("Wake word detected (%s, score %.2f)", best_name, best_score)
         return {"detected": detected, "scores": {k: round(float(v), 3) for k, v in scores.items()},
                 "best": best_name, "score": round(best_score, 3), "available": True}
+
+    # -- compatibility across openWakeWord releases ------------------------
+    @staticmethod
+    def _download_models(openwakeword, model_key: str) -> None:
+        """Fetch pretrained models, tolerating older openWakeWord releases.
+
+        0.4.x/0.5.x expose no ``utils.download_models``; they ship the models
+        with the package instead, so there is nothing to do.
+        """
+        utils = getattr(openwakeword, "utils", None)
+        downloader = getattr(utils, "download_models", None)
+        if downloader is None:
+            log.info("openWakeWord has no download_models(); assuming models are bundled.")
+            return
+        try:
+            downloader(model_names=[model_key])
+        except Exception as exc:  # first-run download needs internet
+            log.info("Wake-word model download skipped (%s); will retry on use.", exc)
+
+    @staticmethod
+    def _build_model(model_cls, model_key: str):
+        """Construct Model() using whichever keyword this version accepts.
+
+        The argument was renamed across releases (``wakeword_model_paths`` ->
+        ``wakeword_models``). Introspection is not reliable because some
+        releases wrap ``__init__`` in a decorator that exposes only
+        ``(*args, **kwargs)``, so try the modern name first and fall back.
+        """
+        attempts = (
+            {"wakeword_models": [model_key], "inference_framework": "onnx"},
+            {"wakeword_model_paths": [model_key], "inference_framework": "onnx"},
+            {"wakeword_models": [model_key]},
+        )
+        last: Exception | None = None
+        for kwargs in attempts:
+            try:
+                return model_cls(**kwargs)
+            except TypeError as exc:
+                # Wrong keyword for this release - try the next spelling.
+                last = exc
+                continue
+        raise TypeError(f"No supported Model() signature ({last})")
 
     def retry_load(self) -> bool:
         """Try loading models again (e.g. after the first-run download failed)."""

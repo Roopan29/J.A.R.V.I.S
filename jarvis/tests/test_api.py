@@ -167,3 +167,53 @@ def test_secrets_are_never_returned(client):
                 params={"name": "OPENAI_API_KEY", "value": "sk-test-should-not-leak"})
     body = client.get("/api/settings").text
     assert "sk-test-should-not-leak" not in body
+
+
+# -- console encoding -------------------------------------------------------
+# Reported start-up crash on Windows:
+#   UnicodeEncodeError: 'charmap' codec can't encode characters in position 7-9
+# The ASCII banner cannot be written to a cp1252/cp437 console.
+
+
+def test_banner_prints_on_cp1252_console(monkeypatch):
+    import io
+
+    from jarvis.main import BANNER, _print_console
+
+    buf = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+    monkeypatch.setattr("sys.stdout", buf)
+
+    _print_console(BANNER)   # must not raise
+    buf.flush()
+    assert buf.buffer.getvalue()
+
+
+def test_print_console_handles_plain_text(monkeypatch):
+    import io
+
+    from jarvis.main import _print_console
+
+    buf = io.StringIO()
+    monkeypatch.setattr("sys.stdout", buf)
+    _print_console("plain ascii line")
+    assert "plain ascii line" in buf.getvalue()
+
+
+def test_wake_word_build_model_falls_back_on_keyword_rename():
+    """openWakeWord renamed wakeword_model_paths -> wakeword_models."""
+    from jarvis.voice.wake_word import WakeWordDetector
+
+    class OnlyOldName:
+        def __init__(self, wakeword_model_paths=None, inference_framework=None):
+            self.args = (wakeword_model_paths, inference_framework)
+
+    built = WakeWordDetector._build_model(OnlyOldName, "hey_jarvis")
+    assert built.args[0] == ["hey_jarvis"]
+    assert built.args[1] == "onnx"
+
+    class OnlyNewName:
+        def __init__(self, wakeword_models=None, inference_framework=None):
+            self.args = (wakeword_models, inference_framework)
+
+    built = WakeWordDetector._build_model(OnlyNewName, "hey_jarvis")
+    assert built.args[0] == ["hey_jarvis"]

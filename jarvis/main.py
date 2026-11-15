@@ -43,6 +43,50 @@ BANNER = r"""
 """
 
 
+def _print_console(text: str) -> None:
+    """Print without ever dying on a console encoding error.
+
+    Windows consoles often use cp1252/cp437, which cannot represent the box
+    characters in BANNER. That raised UnicodeEncodeError at start-up and
+    aborted the whole program.
+    """
+    stream = sys.stdout
+    try:
+        stream.write(text + "\n")
+        return
+    except UnicodeEncodeError:
+        pass
+    encoding = getattr(stream, "encoding", None) or "ascii"
+    try:
+        safe = text.encode(encoding, errors="replace").decode(encoding, errors="replace")
+    except (LookupError, UnicodeDecodeError):
+        safe = text.encode("ascii", errors="replace").decode("ascii")
+    try:
+        stream.write(safe + "\n")
+    except Exception:
+        try:
+            stream.write(text.encode("ascii", "ignore").decode("ascii") + "\n")
+        except Exception:
+            pass
+
+
+def _use_utf8_console() -> None:
+    """Ask Windows for UTF-8 output so the banner and symbols render."""
+    if platform.system() != "Windows":
+        return
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetConsoleOutputCP(65001)
+        ctypes.windll.kernel32.SetConsoleCP(65001)
+    except Exception:
+        pass
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except Exception:
+            pass
+
+
 def diagnose() -> int:
     """Print an honest capability report for this machine."""
     from .computer.platform_support import support
@@ -75,7 +119,7 @@ def diagnose() -> int:
         "ai_provider": config.get().ai.provider,
         "ai_model": config.get().ai.model,
     }
-    print(BANNER)
+    _print_console(BANNER)
     print(json.dumps(report, indent=2, default=str))
 
     problems = []
@@ -138,6 +182,7 @@ def voice_test() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _use_utf8_console()
     parser = argparse.ArgumentParser(description="J.A.R.V.I.S. desktop AI assistant")
     parser.add_argument("--host", default=None)
     parser.add_argument("--port", type=int, default=None)
@@ -160,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.voice_test:
         return voice_test()
 
-    print(BANNER)
+    _print_console(BANNER)
     print(f"  version {__version__}  ·  data: {config.HOME}")
 
     settings = config.get()
